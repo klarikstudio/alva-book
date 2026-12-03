@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALVA Fotolibro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: un libro fotografiado sobre fondo de estudio; la interfaz se reduce a una línea al pie. */
+:root {
+  color-scheme: light;
+  --backdrop: #d8d5cf;
+  --backdrop-deep: #b9b5ad;
+  --ink: #2a2623;
+  --ink-soft: #554e47;
+  --paper: #f7f5f0;
+  --cloth: #3b302a;
+  --endpaper: #cfc6b8;
+  --foil: #f1ebe0;
+  --font-ui: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --flip: 1100ms;
+  --ease: cubic-bezier(.22, .8, .2, 1);
+}
+:root[data-cloth="grafito"] { --cloth: #2f3134; --endpaper: #c9cacb; }
+:root[data-cloth="piedra"]  { --cloth: #7d7468; --endpaper: #e3ddd2; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background:
+    radial-gradient(120% 90% at 50% 38%, var(--backdrop) 0%, var(--backdrop) 35%, var(--backdrop-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--cloth); color: var(--foil); }
+
+/* ---------- Escena ---------- */
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  padding: clamp(20px, 5vh, 56px) 20px clamp(8px, 2vh, 20px);
+  min-height: 0;
+}
+.book {
+  --ph: min(100cqh, 100cqw * 0.7333);
+  position: relative;
+  height: var(--ph);
+  width: calc(var(--ph) * 1.36364);
+  perspective: calc(var(--ph) * 3.6);
+  transition: transform var(--flip) var(--ease);
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.book[data-state="front"] { transform: translateX(-25%); }
+.book[data-state="back"]  { transform: translateX(25%); }
+
+/* Tapas apoyadas sobre la mesa (se ven cuando el libro está abierto) */
+.board {
+  position: absolute;
+  top: -1.2%; bottom: -1.2%;
+  background: var(--cloth);
+  box-shadow: 0 1.2cqh 1.4cqh -0.6cqh rgba(30, 24, 18, .45), 0 4cqh 6cqh -1.5cqh rgba(30, 24, 18, .38);
+  opacity: 0;
+  transition: opacity 300ms linear, background-color 400ms;
+}
+.board.is-on { opacity: 1; }
+.board-l { left: -0.8%; right: 50%; border-radius: 3px 0 0 3px; }
+.board-r { left: 50%; right: -0.8%; border-radius: 0 3px 3px 0; }
+/* Canto del bloque de páginas */
+.block {
+  position: absolute; top: 0; bottom: 0;
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity 200ms linear;
+}
+.block.is-on { opacity: 1; }
+.block-l { left: 0; right: 50%; box-shadow: -1px 0 0 #d9d5cc, -2px 0 0 #f0ede7, -3px 0 0 #d2cdc3, -4px 0 0 #ebe8e1; }
+.block-r { left: 50%; right: 0; box-shadow: 1px 0 0 #d9d5cc, 2px 0 0 #f0ede7, 3px 0 0 #d2cdc3, 4px 0 0 #ebe8e1; }
+
+/* ---------- Hojas ---------- */
+.leaves { position: absolute; inset: 0; transform-style: preserve-3d; }
+.leaf {
+  position: absolute; top: 0; left: 50%;
+  width: 50%; height: 100%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform var(--flip) var(--ease);
+}
+.leaf.is-flipped { transform: rotateY(-180deg); }
+.face {
+  position: absolute; inset: 0;
+  background: var(--paper);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+.face.back { transform: rotateY(180deg); }
+/* sombra del lomo + sombra que cruza la hoja al pasar */
+.face::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to right, rgba(40, 32, 24, .22), rgba(40, 32, 24, .06) 4%, transparent 11%);
+}
+.face.back::after {
+  background: linear-gradient(to left, rgba(40, 32, 24, .22), rgba(40, 32, 24, .06) 4%, transparent 11%);
+}
+.face::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: #1d1712; opacity: 0;
+}
+.leaf.is-turning .face::before { animation: turn-shade var(--flip) var(--ease); }
+@keyframes turn-shade { 0%, 100% { opacity: 0; } 45% { opacity: .22; } }
+
+/* Tapas duras: un poco más grandes que las páginas */
+.leaf.is-cover .face { inset: -1.2% -1.6% -1.2% 0; }
+.leaf.is-cover .face.front { border-radius: 0 3px 3px 0; }
+.leaf.is-cover .face.back  { border-radius: 0 3px 3px 0; }
+.cloth {
+  background-color: var(--cloth);
+  background-image:
+    linear-gradient(to right, rgba(0,0,0,.34), rgba(0,0,0,0) 2.2%, rgba(255,255,255,.07) 3.4%, rgba(0,0,0,.2) 4.6%, rgba(0,0,0,0) 6.5%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .55' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 180px 180px;
+  transition: background-color 400ms;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
+}
+.cloth::after { display: none; }
+.face.back.cloth {
+  background-image:
+    linear-gradient(to left, rgba(0,0,0,.34), rgba(0,0,0,0) 2.2%, rgba(255,255,255,.07) 3.4%, rgba(0,0,0,.2) 4.6%, rgba(0,0,0,0) 6.5%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .55' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+.leaf.is-cover:first-child .face.front {
+  box-shadow: 0 1.2cqh 1.4cqh -0.6cqh rgba(30, 24, 18, .4), 0 4cqh 6cqh -1.5cqh rgba(30, 24, 18, .35);
+}
+.endpaper { background: var(--endpaper); transition: background-color 400ms; }
+
+/* Estampado en la tapa: los PNG funcionan como máscara, el color sale de --foil */
+.foil {
+  position: absolute;
+  background: var(--foil);
+  -webkit-mask: var(--src) center / contain no-repeat;
+          mask: var(--src) center / contain no-repeat;
+}
+.ink { background: var(--ink); }
+/* Título: bajorrelieve relleno de blanco. Sombra arriba (borde hundido) y luz abajo */
+.cover-title {
+  position: absolute; width: 40%; left: 30%; top: 38.5%;
+  filter: drop-shadow(0 -.9px .5px rgba(0, 0, 0, .7)) drop-shadow(0 .9px .3px rgba(255, 255, 255, .13));
+}
+.cover-title i {
+  display: block; aspect-ratio: 839 / 346;
+  background: linear-gradient(#d9d3c8, var(--foil) 55%);
+  -webkit-mask: url(img/titulo.png) center / contain no-repeat;
+          mask: url(img/titulo.png) center / contain no-repeat;
+}
+/* Logo en seco: sin tinta, hundido en la tela */
+.blind {
+  position: absolute; width: 17%; left: 41.5%; bottom: 9%;
+  filter: drop-shadow(0 .8px 0 rgba(255, 255, 255, .16)) drop-shadow(0 -.8px .4px rgba(0, 0, 0, .55));
+}
+.blind i {
+  display: block; aspect-ratio: 1376 / 448;
+  background: color-mix(in srgb, var(--cloth) 80%, #000);
+  -webkit-mask: url(img/alva.png) center / contain no-repeat;
+          mask: url(img/alva.png) center / contain no-repeat;
+  transition: background-color 400ms;
+}
+/* Modo edición: cada pieza guarda su desplazamiento y escala en variables */
+.mv {
+  translate: calc(var(--ph) * var(--mx, 0)) calc(var(--ph) * var(--my, 0));
+  scale: var(--ms, 1);
+  -webkit-user-drag: none;
+}
+.is-editing .book { cursor: default; }
+.is-editing .mv { cursor: grab; touch-action: none; }
+.is-editing .mv:active { cursor: grabbing; }
+.sel {
+  position: fixed; z-index: 50; pointer-events: none;
+  outline: 1px solid var(--ink); outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(247, 245, 240, .55);
+}
+.sel[hidden] { display: none; }
+.sel-handle {
+  position: absolute; right: -11px; bottom: -11px; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--paper); border: 1px solid var(--ink);
+  pointer-events: auto; cursor: nwse-resize; touch-action: none;
+}
+.tools { display: flex; align-items: center; gap: 18px; justify-self: end; }
+.text-btn {
+  padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(42, 38, 35, .32); color: var(--ink);
+  transition: background-color 160ms, color 160ms, border-color 160ms; white-space: nowrap;
+}
+.text-btn:hover, .text-btn[aria-pressed="true"] { background: var(--ink); color: var(--backdrop); border-color: var(--ink); }
+.text-btn[hidden] { display: none; }
+.edit-btns { display: flex; gap: 8px; }
+.back-mono   { --src: url(img/monograma.png); width: 9%;  aspect-ratio: 440 / 488; left: 45.5%; bottom: 9%; opacity: .85; }
+.half-title  { --src: url(img/titulo.png);    width: 44%; aspect-ratio: 839 / 346; left: 28%;   top: 40%; }
+
+/* Fotos: posiciones tomadas de cada diapositiva, en % de la página */
+.ph { position: absolute; display: block; height: auto; }
+.folio {
+  position: absolute; bottom: 2.6%; font-size: calc(var(--ph) * .0125); letter-spacing: .08em;
+  color: #8b847b; font-variant-numeric: tabular-nums;
+}
+.front .folio { right: 5%; }
+.back .folio { left: 5%; }
+
+/* Página 6: polaroids pegadas con cinta de enmascarar */
+.polas {
+  position: absolute; left: 12%; top: 11%; width: 76%; height: 78%;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6% 7%; align-content: center;
+}
+.pola {
+  position: relative; margin: 0;
+  background: #fdfcfa;
+  padding: 6% 6% 19%;
+  box-shadow: 0 1px 1px rgba(40, 32, 24, .18), 0 6px 12px -4px rgba(40, 32, 24, .28);
+  transform: rotate(var(--r));
+}
+.pola img { display: block; width: 100%; height: auto; }
+.pola::before { /* cinta */
+  content: ""; position: absolute; z-index: 1;
+  width: 36%; height: 5.6%; left: 32%; top: -3.6%;
+  background: linear-gradient(rgba(226, 208, 164, .86), rgba(214, 195, 150, .86));
+  transform: rotate(var(--t));
+  clip-path: polygon(0 12%, 3% 0, 6% 14%, 10% 2%, 100% 0, 97% 16%, 100% 34%, 96% 52%, 100% 70%, 97% 88%, 100% 100%, 4% 100%, 0 84%, 3% 66%, 0 48%, 3% 30%);
+  box-shadow: inset 0 0 0 1px rgba(150, 128, 84, .12);
+}
+.pola:nth-child(1) { --r: -2.6deg; --t: -5deg; }
+.pola:nth-child(2) { --r: 1.8deg;  --t: 4deg; top: 3%; }
+.pola:nth-child(3) { --r: 1.4deg;  --t: 7deg; left: 3%; }
+.pola:nth-child(4) { --r: -1.9deg; --t: -3deg; top: 2%; }
+
+/* ---------- Pie ---------- */
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 10px 24px 18px;
+  color: var(--ink-soft);
+}
+.bar p { margin: 0; }
+.bar strong { font-weight: 500; color: var(--ink); letter-spacing: .14em; }
+.nav { display: flex; align-items: center; gap: 14px; }
+.where { min-width: 13ch; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.arrow {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid rgba(42, 38, 35, .32);
+  color: var(--ink);
+  transition: background-color 160ms, color 160ms, border-color 160ms;
+}
+.arrow:hover:not(:disabled) { background: var(--ink); color: var(--backdrop); border-color: var(--ink); }
+.arrow:disabled { opacity: .3; cursor: default; }
+.arrow svg { width: 15px; height: 15px; }
+.cloths { display: flex; align-items: center; gap: 10px; }
+.swatch {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18);
+  outline: 1px solid transparent; outline-offset: 3px;
+  transition: outline-color 160ms;
+}
+.swatch[aria-pressed="true"] { outline-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 720px) {
+  .bar { grid-template-columns: 1fr auto; padding: 8px 16px 14px; }
+  .bar .about { grid-column: 1 / -1; grid-row: 2; }
+  .nav { grid-column: 1; }
+  .tools { gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  .stage { padding: 20px 16px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --flip: 1ms; }
+  .board, .block { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<main class="stage">
+  <div class="book" id="book" data-state="front" role="group" aria-label="Maqueta del fotolibro. Tocá la mitad derecha para avanzar y la izquierda para volver.">
+    <div class="board board-l"></div>
+    <div class="board board-r is-on"></div>
+    <div class="block block-l"></div>
+    <div class="block block-r"></div>
+
+    <div class="leaves" id="leaves">
+      <!-- Tapa -->
+      <div class="leaf is-cover">
+        <div class="face front cloth">
+          <div class="cover-title mv" data-mv="m1" role="img" aria-label="Made of each other"><i></i></div>
+          <div class="blind mv" data-mv="m2" role="img" aria-label="ALVA, grabado en seco"><i></i></div>
+        </div>
+        <div class="face back endpaper"></div>
+      </div>
+
+      <div class="leaf">
+        <div class="face front">
+          <div class="foil ink half-title mv" data-mv="m3" role="img" aria-label="Made of each other"></div>
+        </div>
+        <div class="face back">
+          <img draggable="false" class="ph mv" data-mv="m4" src="img/p2.jpg" alt="Dos mujeres espalda con espalda, con aros de la colección" style="left:4.1%;top:3%;width:91.7%">
+          <span class="folio">2</span>
+        </div>
+      </div>
+
+      <div class="leaf">
+        <div class="face front">
+          <img draggable="false" class="ph mv" data-mv="m5" src="img/p3.jpg" alt="Foto instantánea con la nota: You taught me that life could be beautiful" style="left:6.2%;top:2.3%;width:87.5%">
+          <span class="folio">3</span>
+        </div>
+        <div class="face back">
+          <img draggable="false" class="ph mv" data-mv="m6" src="img/p4a.jpg" alt="Retrato en blanco y negro sobre papeles apilados: And you taught me to grow" style="left:7.7%;top:54.6%;width:50.7%">
+          <img draggable="false" class="ph mv" data-mv="m7" src="img/p4b.jpg" alt="Manos entrelazadas con anillos: I gave you roots" style="left:44.8%;top:7.6%;width:53.1%">
+          <span class="folio">4</span>
+        </div>
+      </div>
+
+      <div class="leaf">
+        <div class="face front">
+          <img draggable="false" class="ph mv" data-mv="m8" src="img/p5.jpg" alt="Mujer recostada sobre su brazo: I hope I grow into a woman you would have loved to meet" style="left:1%;top:4.6%;width:98%">
+          <span class="folio">5</span>
+        </div>
+        <div class="face back">
+          <div class="polas">
+            <figure class="pola mv" data-mv="m9"><img src="img/pol1.jpg" alt="You are part"></figure>
+            <figure class="pola mv" data-mv="m10"><img src="img/pol2.jpg" alt="Of"></figure>
+            <figure class="pola mv" data-mv="m11"><img src="img/pol3.jpg" alt="Everything"></figure>
+            <figure class="pola mv" data-mv="m12"><img src="img/pol4.jpg" alt="I have been"></figure>
+          </div>
+          <span class="folio">6</span>
+        </div>
+      </div>
+
+      <div class="leaf">
+        <div class="face front">
+          <img draggable="false" class="ph mv" data-mv="m13" src="img/p7.jpg" alt="Perfil en blanco y negro: And you are part of everything I will become" style="left:8.2%;top:52.6%;width:83.6%">
+          <span class="folio">7</span>
+        </div>
+        <div class="face back">
+          <img draggable="false" class="ph mv" data-mv="m14" src="img/p8.jpg" alt="Mujer con el pelo al viento: May you always feel this free" style="left:3.8%;top:12.7%;width:92.3%">
+          <span class="folio">8</span>
+        </div>
+      </div>
+
+      <div class="leaf">
+        <div class="face front">
+          <img draggable="false" class="ph mv" data-mv="m15" src="img/p9.jpg" alt="Retrato en blanco y negro: What you planted in me is still growing" style="left:8.1%;top:7.2%;width:85.6%">
+          <span class="folio">9</span>
+        </div>
+        <div class="face back">
+          <img draggable="false" class="ph mv" data-mv="m16" src="img/p10.jpg" alt="Dos mujeres abrazadas, foto girada: You are one of the most beautiful things life has given me" style="left:26.6%;top:30.7%;width:46.7%">
+          <span class="folio">10</span>
+        </div>
+      </div>
+
+      <!-- Contratapa -->
+      <div class="leaf is-cover">
+        <div class="face front endpaper"></div>
+        <div class="face back cloth">
+          <div class="foil back-mono mv" data-mv="m17" role="img" aria-label="Monograma ALVA"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="bar">
+  <p class="about" id="about"><strong>ALVA</strong> &nbsp;<span id="aboutText">Made of each other. Maqueta de fotolibro, 10 páginas.</span></p>
+  <div class="nav">
+    <button class="arrow" id="prev" aria-label="Página anterior">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3M7 4 3 8l4 4"/></svg>
+    </button>
+    <span class="where" id="where" aria-live="polite">Portada</span>
+    <button class="arrow" id="next" aria-label="Página siguiente">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+    </button>
+  </div>
+  <div class="tools">
+  <div class="edit-btns">
+    <button class="text-btn" id="reset" hidden>Restablecer</button>
+    <button class="text-btn" id="edit" aria-pressed="false">Mover y escalar</button>
+  </div>
+  <div class="cloths" role="group" aria-label="Color de la tela de tapa">
+    <span>Tela</span>
+    <button class="swatch" style="--c:#3b302a" data-cloth="espresso" aria-pressed="true"><span class="sr">Espresso</span></button>
+    <button class="swatch" style="--c:#2f3134" data-cloth="grafito" aria-pressed="false"><span class="sr">Grafito</span></button>
+    <button class="swatch" style="--c:#7d7468" data-cloth="piedra" aria-pressed="false"><span class="sr">Piedra</span></button>
+  </div>
+  </div>
+</footer>
+<div class="sel" id="sel" hidden><span class="sel-handle" id="selHandle"></span></div>
+
+<script>
+(() => {
+  const book = document.getElementById('book');
+  const leaves = [...document.querySelectorAll('.leaf')];
+  const N = leaves.length;
+  const where = document.getElementById('where');
+  const prev = document.getElementById('prev');
+  const next = document.getElementById('next');
+  const labels = ['Portada', 'Guarda y portadilla', 'Páginas 2 y 3', 'Páginas 4 y 5', 'Páginas 6 y 7', 'Páginas 8 y 9', 'Página 10 y guarda', 'Contraportada'];
+  const flipMs = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--flip')) || 1;
+  let cur = 0;
+
+  const restZ = (i, flipped) => flipped ? i + 1 : N - i;
+  leaves.forEach((l, i) => { l.style.zIndex = restZ(i, false); });
+
+  function chrome() {
+    book.dataset.state = cur === 0 ? 'front' : cur === N ? 'back' : 'open';
+    document.querySelector('.board-l').classList.toggle('is-on', cur > 0);
+    document.querySelector('.board-r').classList.toggle('is-on', cur < N);
+    document.querySelector('.block-l').classList.toggle('is-on', cur > 1);
+    document.querySelector('.block-r').classList.toggle('is-on', cur > 0 && cur < N - 1);
+    where.textContent = labels[cur];
+    prev.disabled = cur === 0;
+    next.disabled = cur === N;
+  }
+
+  function flip(i, toFlipped) {
+    const leaf = leaves[i];
+    const ms = flipMs();
+    leaf.style.zIndex = N + 5;
+    leaf.classList.remove('is-turning');
+    void leaf.offsetWidth;
+    leaf.classList.add('is-turning');
+    leaf.classList.toggle('is-flipped', toFlipped);
+    clearTimeout(leaf._t);
+    leaf._t = setTimeout(() => {
+      leaf.style.zIndex = restZ(i, toFlipped);
+      leaf.classList.remove('is-turning');
+    }, ms * 0.92);
+  }
+
+  function go(target) {
+    target = Math.max(0, Math.min(N, target));
+    if (target === cur) return;
+    if (target > cur) for (let i = cur; i < target; i++) flip(i, true);
+    else for (let i = cur - 1; i >= target; i--) flip(i, false);
+    cur = target;
+    select(null);
+    chrome();
+  }
+
+  prev.addEventListener('click', () => go(cur - 1));
+  next.addEventListener('click', () => go(cur + 1));
+  document.addEventListener('keydown', (e) => {
+    if (editing && selected) {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (d) { const st = get(selected); st.x += d[0] * .002; st.y += d[1] * .002; apply(selected); save(); e.preventDefault(); return; }
+      if (e.key === 'Escape') { select(null); return; }
+    }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { go(cur + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { go(cur - 1); e.preventDefault(); }
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(N);
+  });
+
+  // Clic en una mitad del libro, o deslizar
+  let downX = null;
+  book.addEventListener('pointerdown', (e) => { if (!editing) downX = e.clientX; });
+  book.addEventListener('pointerup', (e) => {
+    if (editing || downX === null) return;
+    const dx = e.clientX - downX; downX = null;
+    if (Math.abs(dx) > 36) return go(cur + (dx < 0 ? 1 : -1));
+    if (cur === 0) return go(1);
+    if (cur === N) return go(N - 1);
+    const r = book.getBoundingClientRect();
+    go(cur + (e.clientX > r.left + r.width / 2 ? 1 : -1));
+  });
+  book.addEventListener('pointercancel', () => { downX = null; });
+
+  document.querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => {
+    document.documentElement.dataset.cloth = b.dataset.cloth;
+    document.querySelectorAll('.swatch').forEach((s) => s.setAttribute('aria-pressed', s === b));
+  }));
+
+  // ---------- Mover y escalar ----------
+  const KEY = 'alva-fotolibro-layout-v2';
+  // Diseño base: el acomodo aprobado. 'Restablecer' vuelve a esto.
+  const DEFAULTS = {"m1":{"x":0.0013,"y":0.0241,"s":0.9726},"m2":{"x":0,"y":-0.0002,"s":1},"m4":{"x":-0.0052,"y":-0.0058,"s":0.9709},"m6":{"x":0.0108,"y":-0.0158,"s":1},"m8":{"x":0.015,"y":-0.0193,"s":1},"m9":{"x":-0.0008,"y":-0.0273,"s":1},"m10":{"x":-0.0039,"y":-0.0423,"s":1},"m11":{"x":-0.011,"y":-0.0003,"s":1},"m12":{"x":-0.0002,"y":-0.0084,"s":1},"m13":{"x":0.0648,"y":-0.0137,"s":1},"m14":{"x":-0.015,"y":-0.0032,"s":0.8016},"m15":{"x":0.0891,"y":0.0388,"s":1.1045},"m16":{"x":-0.0055,"y":-0.0188,"s":1.1317}};
+  const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
+  const sel = document.getElementById('sel');
+  const handle = document.getElementById('selHandle');
+  const editBtn = document.getElementById('edit');
+  const resetBtn = document.getElementById('reset');
+  const aboutText = document.getElementById('aboutText');
+  const aboutDefault = aboutText.textContent;
+  const pieces = [...document.querySelectorAll('.mv')];
+  let layout = fresh();
+  try { layout = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (_) {}
+  let editing = false, selected = null;
+
+  function get(el) { return layout[el.dataset.mv] || (layout[el.dataset.mv] = { x: 0, y: 0, s: 1 }); }
+  function apply(el) {
+    const st = layout[el.dataset.mv];
+    if (!st) { ['--mx', '--my', '--ms'].forEach((p) => el.style.removeProperty(p)); }
+    else { el.style.setProperty('--mx', st.x); el.style.setProperty('--my', st.y); el.style.setProperty('--ms', st.s); }
+    if (el === selected) frame();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(layout)); } catch (_) {} }
+  function frame() {
+    if (!selected) { sel.hidden = true; return; }
+    const r = selected.getBoundingClientRect();
+    sel.hidden = false;
+    sel.style.left = r.left + 'px'; sel.style.top = r.top + 'px';
+    sel.style.width = r.width + 'px'; sel.style.height = r.height + 'px';
+  }
+  function select(el) { selected = el; frame(); }
+  pieces.forEach(apply);
+
+  function setEditing(on) {
+    editing = on;
+    document.body.classList.toggle('is-editing', on);
+    editBtn.setAttribute('aria-pressed', on);
+    editBtn.textContent = on ? 'Listo' : 'Mover y escalar';
+    resetBtn.hidden = !on;
+    aboutText.textContent = on
+      ? 'Arrastrá una foto, el título o un logo para moverlo. Tirá del punto de la esquina o usá la rueda para escalar. Las páginas se pasan con las flechas.'
+      : aboutDefault;
+    if (!on) select(null);
+  }
+  editBtn.addEventListener('click', () => setEditing(!editing));
+  resetBtn.addEventListener('click', () => { layout = fresh(); pieces.forEach(apply); save(); frame(); });
+
+  const unit = () => book.getBoundingClientRect().height;
+  pieces.forEach((el) => {
+    el.addEventListener('pointerdown', (e) => {
+      if (!editing) return;
+      e.preventDefault(); e.stopPropagation();
+      select(el);
+      const st = get(el), u = unit(), x0 = e.clientX, y0 = e.clientY, sx = st.x, sy = st.y;
+      el.setPointerCapture(e.pointerId);
+      const move = (ev) => { st.x = sx + (ev.clientX - x0) / u; st.y = sy + (ev.clientY - y0) / u; apply(el); };
+      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); save(); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    });
+    el.addEventListener('wheel', (e) => {
+      if (!editing) return;
+      e.preventDefault(); select(el);
+      const st = get(el);
+      st.s = Math.min(4, Math.max(.2, st.s * Math.exp(-e.deltaY * .0015)));
+      apply(el); save();
+    }, { passive: false });
+  });
+  handle.addEventListener('pointerdown', (e) => {
+    if (!selected) return;
+    e.preventDefault(); e.stopPropagation();
+    const el = selected, st = get(el), r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const d0 = Math.hypot(e.clientX - cx, e.clientY - cy) || 1, s0 = st.s;
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev) => { st.s = Math.min(4, Math.max(.2, s0 * Math.hypot(ev.clientX - cx, ev.clientY - cy) / d0)); apply(el); };
+    const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up); save(); };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (editing && !e.target.closest('.mv, .sel-handle, .bar')) select(null);
+  });
+  addEventListener('resize', frame);
+
+  chrome();
+})();
+</script>
+</body>
+</html>
