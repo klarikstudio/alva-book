@@ -27,7 +27,7 @@
 :root[data-cloth="piedra"]  { --cloth: #7d7468; --endpaper: #e3ddd2; }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; touch-action: manipulation; /* sin zoom por doble toque al pasar páginas rápido */ }
 body {
   background:
     radial-gradient(120% 90% at 50% 38%, var(--backdrop) 0%, var(--backdrop) 35%, var(--backdrop-deep) 100%);
@@ -64,6 +64,10 @@ body {
 }
 .book[data-state="front"] { transform: translateX(-25%); }
 .book[data-state="back"]  { transform: translateX(25%); }
+/* Pantalla angosta y vertical: una página por vez, a todo el ancho; el libro se desliza de una a otra */
+.is-single .book { --ph: min(100cqh, 100cqw * 1.4); justify-self: start; margin-left: calc(50cqw - var(--ph) * 0.68182); }
+.is-single .book[data-state="open"][data-side="R"] { transform: translateX(-25%); }
+.is-single .book[data-state="open"][data-side="L"] { transform: translateX(25%); }
 
 /* Tapas apoyadas sobre la mesa (se ven cuando el libro está abierto) */
 .board {
@@ -428,10 +432,49 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     document.querySelector('.board-r').classList.toggle('is-on', cur < N);
     document.querySelector('.block-l').classList.toggle('is-on', cur > 1);
     document.querySelector('.block-r').classList.toggle('is-on', cur > 0 && cur < N - 1);
+    if (single) {
+      if (cur === 1) side = 'R';            // la guarda delantera no se muestra sola
+      if (cur === N - 1) side = 'L';        // ni la trasera
+      book.dataset.side = side;
+      const vi = viewIndex();
+      where.textContent = views[vi].label;
+      prev.disabled = vi === 0;
+      next.disabled = vi === views.length - 1;
+      return;
+    }
     where.textContent = labels[cur];
     prev.disabled = cur === 0;
     next.disabled = cur === N;
   }
+
+  // Vista de una página: recorrido página por página
+  const stage = document.querySelector('.stage');
+  let single = false, side = 'R';
+  const views = [{ cur: 0, side: 'R', label: 'Portada' }, { cur: 1, side: 'R', label: 'Portadilla' }];
+  for (let c = 2; c < N - 1; c++) {
+    views.push({ cur: c, side: 'L', label: 'Página ' + (2 * c - 2) }, { cur: c, side: 'R', label: 'Página ' + (2 * c - 1) });
+  }
+  views.push({ cur: N - 1, side: 'L', label: 'Página ' + (2 * N - 4) }, { cur: N, side: 'L', label: 'Contraportada' });
+  function viewIndex() {
+    let i = views.findIndex((v) => v.cur === cur && v.side === side);
+    if (i < 0) i = views.findIndex((v) => v.cur === cur);
+    return i;
+  }
+  function step(d) {
+    if (!single) return go(cur + d);
+    const v = views[viewIndex() + d];
+    if (!v) return;
+    side = v.side;
+    if (v.cur === cur) { select(null); chrome(); } else go(v.cur);
+  }
+  function measure() {
+    const now = stage.clientWidth < stage.clientHeight * 0.9;
+    if (now === single) return;
+    single = now;
+    document.body.classList.toggle('is-single', single);
+    chrome();
+  }
+  addEventListener('resize', measure);
 
   function flip(i, toFlipped) {
     const leaf = leaves[i];
@@ -458,16 +501,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     chrome();
   }
 
-  prev.addEventListener('click', () => go(cur - 1));
-  next.addEventListener('click', () => go(cur + 1));
+  prev.addEventListener('click', () => step(-1));
+  next.addEventListener('click', () => step(1));
   document.addEventListener('keydown', (e) => {
     if (editing && selected) {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (d) { const st = get(selected); st.x += d[0] * .002; st.y += d[1] * .002; apply(selected); save(); e.preventDefault(); return; }
       if (e.key === 'Escape') { select(null); return; }
     }
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') { go(cur + 1); e.preventDefault(); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { go(cur - 1); e.preventDefault(); }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { step(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { step(-1); e.preventDefault(); }
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(N);
   });
@@ -478,11 +521,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   book.addEventListener('pointerup', (e) => {
     if (editing || downX === null) return;
     const dx = e.clientX - downX; downX = null;
-    if (Math.abs(dx) > 36) return go(cur + (dx < 0 ? 1 : -1));
-    if (cur === 0) return go(1);
-    if (cur === N) return go(N - 1);
+    if (Math.abs(dx) > 36) return step(dx < 0 ? 1 : -1);
+    if (cur === 0) return step(1);
+    if (cur === N) return step(-1);
     const r = book.getBoundingClientRect();
-    go(cur + (e.clientX > r.left + r.width / 2 ? 1 : -1));
+    const mid = single ? innerWidth / 2 : r.left + r.width / 2;
+    step(e.clientX > mid ? 1 : -1);
   });
   book.addEventListener('pointercancel', () => { downX = null; });
 
@@ -575,6 +619,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   });
   addEventListener('resize', frame);
 
+  measure();
   chrome();
 })();
 </script>
