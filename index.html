@@ -37,6 +37,7 @@ body {
   line-height: 1.4;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -56,7 +57,9 @@ body {
   height: var(--ph);
   width: calc(var(--ph) * 1.36364);
   perspective: calc(var(--ph) * 3.6);
-  transition: transform var(--flip) var(--ease);
+  justify-self: start;
+  margin-left: calc(50cqw - var(--ph) * 0.68182);
+  transition: transform var(--flip) var(--ease), width 480ms var(--ease), height 480ms var(--ease), margin-left 480ms var(--ease);
   cursor: pointer;
   touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
@@ -65,7 +68,8 @@ body {
 .book[data-state="front"] { transform: translateX(-25%); }
 .book[data-state="back"]  { transform: translateX(25%); }
 /* Pantalla angosta y vertical: una página por vez, a todo el ancho; el libro se desliza de una a otra */
-.is-single .book { --ph: min(100cqh, 100cqw * 1.4); justify-self: start; margin-left: calc(50cqw - var(--ph) * 0.68182); }
+.is-single .book { --ph: min(100cqh, 100cqw * 1.4); }
+.stage { touch-action: pan-y; }
 .is-single .book[data-state="open"][data-side="R"] { transform: translateX(-25%); }
 .is-single .book[data-state="open"][data-side="L"] { transform: translateX(25%); }
 
@@ -283,10 +287,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 @media (max-width: 720px) {
-  .bar { grid-template-columns: 1fr auto; padding: 8px 16px 14px; }
-  .bar .about { grid-column: 1 / -1; grid-row: 2; }
-  .nav { grid-column: 1; }
-  .tools { gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  .bar { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 14px; gap: 10px; }
+  .nav { justify-content: center; }
+  .bar .about { order: 3; }
+  .tools { justify-self: stretch; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+  .edit-btns { flex-wrap: wrap; }
   .stage { padding: 20px 16px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -398,6 +403,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   </div>
   <div class="tools">
   <div class="edit-btns">
+    <button class="text-btn" id="spread" hidden>Ver doble página</button>
     <button class="text-btn" id="reset" hidden>Restablecer</button>
     <button class="text-btn" id="edit" aria-pressed="false">Mover y escalar</button>
   </div>
@@ -467,8 +473,41 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     side = v.side;
     if (v.cur === cur) { select(null); chrome(); } else go(v.cur);
   }
+  // En pantalla angosta: pellizcar hacia adentro muestra la doble página; hacia afuera vuelve a una
+  const spreadBtn = document.getElementById('spread');
+  let forceSpread = false, pinched = false;
+  function setSpread(on) {
+    if (on === forceSpread) return;
+    forceSpread = on; select(null); measure();
+  }
+  spreadBtn.addEventListener('click', () => setSpread(!forceSpread));
+  const touches = new Map();
+  let pinch0 = 0;
+  const spreadOf = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinch0 = spreadOf(); pinched = true; }
+  }, true);
+  stage.addEventListener('pointermove', (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size !== 2 || !pinch0 || editing) return;
+    const k = spreadOf() / pinch0;
+    if (k < 0.8) { setSpread(true); pinch0 = 0; }
+    else if (k > 1.25) { setSpread(false); pinch0 = 0; }
+  }, true);
+  const lift = (e) => { touches.delete(e.pointerId); if (!touches.size) setTimeout(() => { pinched = false; }, 0); };
+  stage.addEventListener('pointerup', lift, true);
+  stage.addEventListener('pointercancel', lift, true);
+  ['gesturestart', 'gesturechange'].forEach((t) => stage.addEventListener(t, (e) => e.preventDefault()));
+
   function measure() {
-    const now = stage.clientWidth < stage.clientHeight * 0.9;
+    const narrow = stage.clientWidth < stage.clientHeight * 0.9;
+    if (!narrow) forceSpread = false;
+    spreadBtn.hidden = !narrow;
+    spreadBtn.textContent = forceSpread ? 'Ver una página' : 'Ver doble página';
+    const now = narrow && !forceSpread;
     if (now === single) return;
     single = now;
     document.body.classList.toggle('is-single', single);
@@ -520,6 +559,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   book.addEventListener('pointerdown', (e) => { if (!editing) downX = e.clientX; });
   book.addEventListener('pointerup', (e) => {
     if (editing || downX === null) return;
+    if (pinched) { downX = null; return; }
     const dx = e.clientX - downX; downX = null;
     if (Math.abs(dx) > 36) return step(dx < 0 ? 1 : -1);
     if (cur === 0) return step(1);
